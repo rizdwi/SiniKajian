@@ -6,7 +6,9 @@
       "runtime": "vercel-php@0.7.3",
       "includeFiles": "database/**",
       "maxDuration": 60,
-      "regions": ["sin1"]
+      "regions": [
+        "sin1"
+      ]
     }
   },
   "routes": [
@@ -79,6 +81,19 @@
       "dest": "/public/icons/$1",
       "headers": {
         "Cache-Control": "public, max-age=604800, immutable"
+      }
+    },
+    {
+      "src": "/",
+      "has": [
+        {
+          "type": "cookie",
+          "key": "majelisku-session"
+        }
+      ],
+      "dest": "/api/index.php",
+      "headers": {
+        "Cache-Control": "private, no-cache"
       }
     },
     {
