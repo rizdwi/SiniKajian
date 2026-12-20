@@ -1194,24 +1194,7 @@
     document.getElementById('locationModal').classList.add('hidden');
   }
 
-  // HTML beranda tamu ter-cache CDN: token CSRF di dalamnya bukan milik
-  // sesi pengunjung ini. Ambil token segar (sekalian menanam cookie
-  // sesi sendiri) tepat sebelum form kirim info dipakai.
-  function refreshCsrfToken() {
-    return fetch('/api/csrf-token', { headers: { 'Accept': 'application/json' } })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (json) {
-        if (!json || !json.token) return;
-        CSRF_TOKEN = json.token;
-        var meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) meta.setAttribute('content', json.token);
-        document.querySelectorAll('input[name="_token"]').forEach(function (el) { el.value = json.token; });
-      })
-      .catch(function () {});
-  }
-
   function openSubmitModal() {
-    refreshCsrfToken();
     document.getElementById('submitLat').value = userCoords.lat;
     document.getElementById('submitLon').value = userCoords.lon;
     document.getElementById('submitModal').classList.remove('hidden');

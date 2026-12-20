@@ -795,5 +795,5 @@
     dataUrl: @json(url('/api/home-kajians'))
   };
 </script>
-<script src="{{ asset('js/home.js') }}?v=20261220b"></script>
+<script src="{{ asset('js/home.js') }}?v=20261220a"></script>
 @endsection
