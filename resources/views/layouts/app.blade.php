@@ -49,7 +49,7 @@
   <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('apple-icon-v2.png') }}">
   <link rel="manifest" href="{{ asset('manifest.json') }}">
-  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="csrf-token" content="{{ ($homeCacheable ?? false) ? '' : csrf_token() }}">
 
   <!-- Supabase CDN Preconnect -->
   <link rel="preconnect" href="https://hhcopgprjdjvgfcuqdyf.supabase.co">
@@ -152,7 +152,7 @@
   </div>
 
   <!-- Flash Notification Alert -->
-  @if(session('success'))
+  @if(!($homeCacheable ?? false) && session('success'))
   <div id="flashAlert" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-md bg-emerald-800 text-white text-sm font-medium py-3 px-4 rounded-xl shadow-lg border border-emerald-700 flex items-center justify-between transition-all duration-300">
     <div class="flex items-center space-x-2">
       <svg class="w-5 h-5 text-emerald-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -168,7 +168,7 @@
   </div>
   @endif
 
-  @if($errors->any())
+  @if(!($homeCacheable ?? false) && $errors->any())
   <div id="flashError" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-md bg-rose-800 text-white text-sm font-medium py-3 px-4 rounded-xl shadow-lg border border-rose-700 flex items-center justify-between transition-all duration-300">
     <div class="flex items-center space-x-2">
       <svg class="w-5 h-5 text-rose-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -188,22 +188,20 @@
   <main class="flex-1 pb-24">
     @yield('content')
 
-    <!-- Banner Infaq: hanya untuk user yang sudah login (perintah user 2026-10-20) -->
+    <!-- Banner Infaq: hanya untuk user yang sudah login (perintah user 2026-10-20).
+         Pada beranda ter-cache HTML identik untuk semua: banner dirender
+         tersembunyi dan ditampilkan home.js bila /api/me bilang login. -->
+    @if($homeCacheable ?? false)
+    <div id="infaqBanner" class="hidden max-w-md mx-auto px-4 mt-6 mb-4">
+      @include('kajian.partials.infaq-banner')
+    </div>
+    @else
     @auth
     <div class="max-w-md mx-auto px-4 mt-6 mb-4">
-      <div style="background:linear-gradient(135deg,#1D4D4F 0%,#2A6B6E 100%); border-radius:16px; padding:20px; color:#fff; text-align:center; box-shadow:0 4px 16px rgba(29,77,79,.2);">
-        <div style="font-size:24px; margin-bottom:8px;">🤲</div>
-        <div style="font-weight:700; font-size:16px; margin-bottom:6px;">Dukung Majelisku Tetap Berjalan</div>
-        <div style="font-size:13px; opacity:.9; margin-bottom:14px; line-height:1.5;">Infaq Anda membantu kami menjaga layanan tetap gratis dan terus berkembang menyebarkan info kajian sunnah.</div>
-        <div style="background:rgba(255,255,255,.15); border-radius:10px; padding:12px; margin-bottom:12px;">
-          <div style="font-size:12px; opacity:.8; margin-bottom:4px;">Bank Syariah Indonesia (BSI)</div>
-          <div style="font-size:20px; font-weight:700; letter-spacing:1px;">7182045556</div>
-          <div style="font-size:11px; opacity:.7; margin-top:4px;">a.n. Yayasan Insan Muslim</div>
-        </div>
-        <div style="font-size:11px; opacity:.7; margin-top:10px;">"Perumpamaan orang yang menginfakkan hartanya di jalan Allah seperti sebutir biji yang menumbuhkan tujuh tangkai" (QS. Al-Baqarah: 261)</div>
-      </div>
+      @include('kajian.partials.infaq-banner')
     </div>
     @endauth
+    @endif
   </main>
 
   <!-- Tombol dark mode melayang (desain mockup 2026-10-29): di kanan bawah,
@@ -534,7 +532,7 @@
         ->filter()->unique()
         ->contains(strtolower((string) auth()->user()->email));
   @endphp
-  @unless($trafficExcluded)
+  @unless($trafficExcluded || ($homeCacheable ?? false))
   <script>
     // Beacon traffic first-party untuk menu admin Traffic: hanya path
     // halaman. Tamu -> endpoint anonim. User login -> endpoint sesi

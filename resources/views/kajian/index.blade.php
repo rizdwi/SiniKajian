@@ -24,7 +24,7 @@
 
     <div class="flex items-start justify-between gap-3 mt-3">
       <div class="min-w-0">
-        <p class="text-xs text-[#607072] dark:text-[#9BA8A9] font-medium">Assalamu'alaikum, {{ Auth::check() ? Auth::user()->name : 'Tamu' }} 👋</p>
+        <p class="text-xs text-[#607072] dark:text-[#9BA8A9] font-medium">Assalamu'alaikum, <span id="headerUserName">Tamu</span> 👋</p>
         <h1 class="text-[26px] leading-tight font-extrabold text-[#1D4D4F] dark:text-[#E8EDED] tracking-tight mt-0.5">Temukan Majelis Ilmu</h1>
       </div>
 
@@ -38,15 +38,13 @@
 
         <!-- Tombol Foto Profil (Langsung ke Halaman Profil) -->
         <a href="{{ route('profile') }}" title="Lihat Profil Saya" class="w-10 h-10 rounded-full overflow-hidden bg-[#1D4D4F] text-white flex items-center justify-center font-extrabold text-sm border-2 border-white shadow-xs ring-2 ring-[#1D4D4F]/20 touch-btn hover:opacity-90 transition shrink-0 relative" aria-label="Profil Saya">
-          <img id="headerUserAvatarImg" src="{{ Auth::check() && !empty(Auth::user()->avatar) ? Auth::user()->avatar : '' }}" alt="{{ Auth::check() ? Auth::user()->name : 'Tamu' }}" class="w-full h-full object-cover {{ Auth::check() && !empty(Auth::user()->avatar) ? '' : 'hidden' }}">
-          <span id="headerUserAvatarInitial" class="{{ Auth::check() && !empty(Auth::user()->avatar) ? 'hidden' : '' }}">
-            @auth
-              {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
-            @else
-              <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
-              </svg>
-            @endauth
+          {{-- Avatar/inisial diisi client-side dari /api/me: HTML beranda
+               identik untuk semua pengunjung (ter-cache CDN). --}}
+          <img id="headerUserAvatarImg" src="" alt="Tamu" class="w-full h-full object-cover hidden">
+          <span id="headerUserAvatarInitial">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+            </svg>
           </span>
         </a>
       </div>
@@ -693,7 +691,7 @@
     </div>
 
     <form method="POST" action="{{ route('kajian.store') }}" class="space-y-3.5 text-xs">
-      @csrf
+      <input type="hidden" name="_token" id="submitCsrfToken" value="">
 
       <!-- Anti-Bot Honeypot Trap (Invisible) -->
       <div style="display:none !important; opacity:0; position:absolute; left:-9999px;" aria-hidden="true">
@@ -787,13 +785,15 @@
 
 @section('scripts')
 <script>
+  // Statis (identik untuk semua pengunjung): personalisasi + token CSRF
+  // diambil home.js dari /api/me (no-store).
   window.__SK_HOME__ = {
-    userBookmarks: @json($userBookmarks),
-    isLoggedIn: {{ Auth::check() ? 'true' : 'false' }},
     loginUrl: @json(route('login')),
     followUrl: @json(route('majelis.follow')),
-    dataUrl: @json(url('/api/home-kajians'))
+    dataUrl: @json(url('/api/home-kajians')),
+    meUrl: @json(url('/api/me')),
+    deferBeacon: {{ ($homeCacheable ?? false) ? 'true' : 'false' }}
   };
 </script>
-<script src="{{ asset('js/home.js') }}?v=20261220a"></script>
+<script src="{{ asset('js/home.js') }}?v=20261220b"></script>
 @endsection

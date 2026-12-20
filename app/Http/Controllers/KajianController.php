@@ -200,18 +200,14 @@ class KajianController extends Controller
             'query' => $request->query(),
         ]);
 
-        $userBookmarks = [];
-        if (Auth::check()) {
-            // Wajib dari Supabase: SQLite Vercel ephemeral selalu kosong/stale,
-            // sehingga status bookmark di feed selalu salah saat halaman dimuat.
-            $userBookmarks = $this->getUserBookmarkIds($this->appUserId() ?? 0);
-        }
-
+        // Bookmark/status login tidak lagi dirender server: HTML beranda
+        // identik untuk semua pengunjung (ter-cache CDN), personalisasi
+        // diambil client-side dari /api/me.
         return view('kajian.index', [
             'kajians' => $kajians,
             'allKajiansJson' => $mapJson,
             'categories' => $categories,
-            'userBookmarks' => $userBookmarks,
+            'homeCacheable' => empty($request->query()),
             'serverCards' => $serverCards,
             'serverSpotlight' => $serverSpotlight,
             // Bedakan "gagal memuat" dari "memang kosong" (FE-H6)
@@ -287,16 +283,11 @@ class KajianController extends Controller
         $serverCards = $this->serverFirstCards($mapKajians);
         $serverSpotlight = array_slice($serverCards, 0, 3);
 
-        $userBookmarks = [];
-        if (Auth::check()) {
-            $userBookmarks = Bookmark::where('user_id', Auth::id())->pluck('kajian_id')->toArray();
-        }
-
         return view('kajian.index', [
             'kajians' => $kajians,
             'allKajiansJson' => $mapJson,
             'categories' => $categories,
-            'userBookmarks' => $userBookmarks,
+            'homeCacheable' => empty($request->query()),
             'serverCards' => $serverCards,
             'serverSpotlight' => $serverSpotlight,
         ]);
@@ -414,6 +405,37 @@ class KajianController extends Controller
             $response->headers->set('Cache-Control', 'no-store');
         }
 
+        return $response;
+    }
+
+    /**
+     * Personalisasi beranda (client-side): HTML beranda identik untuk
+     * semua pengunjung agar ter-cache CDN; data per-pengguna dari sini.
+     * Grup web (sesi cookie), respons no-store/private. Token CSRF ikut
+     * di sini karena tidak boleh ada di HTML ter-cache. Flash/error sesi
+     * ikut ditarik (pull) karena layout beranda ter-cache tidak lagi
+     * merendernya server-side.
+     */
+    public function apiMe(Request $request): JsonResponse
+    {
+        $user = Auth::user();
+        $errors = $request->session()->pull('errors');
+        $trafficExcluded = $user && collect([strtolower((string) config('app.admin_email'))])
+            ->merge(array_map('strtolower', (array) config('app.traffic_exclude_emails', [])))
+            ->filter()->unique()
+            ->contains(strtolower((string) $user->email));
+
+        $response = response()->json([
+            'loggedIn' => (bool) $user,
+            'name' => $user?->name,
+            'avatar' => $user && !empty($user->avatar) ? $user->avatar : null,
+            'bookmarks' => $user ? $this->getUserBookmarkIds($this->appUserId() ?? 0) : [],
+            'csrf' => csrf_token(),
+            'flash' => $request->session()->pull('success'),
+            'error' => $errors ? $errors->first() : null,
+            'trafficExcluded' => (bool) $trafficExcluded,
+        ]);
+        $response->headers->set('Cache-Control', 'no-store, private');
         return $response;
     }
 

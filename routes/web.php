@@ -34,6 +34,12 @@ Route::post('/kehadiran/bersihkan', [KajianController::class, 'clearAttendances'
 Route::post('/majelis/follow', [KajianController::class, 'toggleFollowMajelis'])->middleware('throttle:30,1')->name('majelis.follow');
 Route::post('/ustadz/follow', [KajianController::class, 'toggleFollowUstadz'])->middleware('throttle:30,1')->name('ustadz.follow');
 Route::post('/api/notif-prefs', [KajianController::class, 'saveNotifPrefs'])->middleware('throttle:30,1')->name('api.notif-prefs');
+// Personalisasi beranda client-side: HTML beranda identik untuk semua
+// pengunjung (ter-cache CDN), data per-pengguna diambil dari sini.
+// Grup web (sesi), respons no-store — lihat KajianController::apiMe.
+Route::get('/api/me', [KajianController::class, 'apiMe'])
+    ->middleware('throttle:60,1')->name('api.me');
+
 // Token CSRF segar untuk retry sekali bila tab sudah lama terbuka (419).
 Route::get('/api/csrf-token', function () {
     return response()->json(['token' => csrf_token()]);

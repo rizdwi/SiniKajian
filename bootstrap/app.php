@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Hidupkan ulang login di instance Vercel mana pun dari identitas
         // yang tersimpan di sesi cookie (SQLite lokal tiap instance berbeda).
         $middleware->appendToGroup('web', \App\Http\Middleware\RehydrateAuth::class);
+        // Terluar di grup web: outbound jalan terakhir, bisa melepas
+        // Set-Cookie sesi dari HTML beranda polos agar ter-cache CDN
+        // (HTML identik untuk semua; personalisasi via /api/me).
+        $middleware->prependToGroup('web', \App\Http\Middleware\CacheableHome::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

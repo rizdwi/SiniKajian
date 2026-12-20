@@ -1,31 +1,30 @@
 // Beranda Majelisku — dipindah dari inline <script> index.blade.php
 // (20 Des 2026) agar ter-cache CDN (immutable + ?v=) dan HTML origin
 // ramping: penyebab pause Vercel adalah Fast Origin Transfer.
-// Data dinamis kecil (bookmark, status login, URL) datang dari
-// window.__SK_HOME__ yang diisi inline di Blade; data kajian dari
-// endpoint /api/home-kajians ter-cache CDN.
+// window.__SK_HOME__ hanya URL statis (HTML beranda identik untuk
+// semua pengunjung, ter-cache CDN). Personalisasi (nama, avatar,
+// bookmark, status login, token CSRF, flash) diambil dari /api/me
+// (no-store); data kajian dari /api/home-kajians ter-cache CDN.
   // Data kajian dimuat dari endpoint slim ter-cache CDN
   // (/api/home-kajians, s-maxage) — bukan lagi inline di HTML beranda,
   // supaya HTML origin ramping dan data dilayani edge. Kartu server
   // tetap tampil duluan; feed di-render ulang begitu data tiba.
   var rawKajians = [];
   var __skHomeDataReady = false;
-  var userBookmarkIds = new Set(window.__SK_HOME__.userBookmarks);
-  // Server = sumber kebenaran untuk user login: localStorage MENIRU server.
-  // Menggabungkan localStorage ke set server (pola lama) menghidupkan lagi
-  // bookmark hantu dari ketukan lama yang gagal tersimpan. Untuk tamu
-  // (belum login), bookmark memang hanya lokal sehingga tetap digabungkan.
+  // Status login belum diketahui sampai /api/me menjawab: mulai dari
+  // bookmark lokal (tampilan tamu), lalu diganti data server bila login.
+  // Server tetap sumber kebenaran untuk user login (localStorage meniru
+  // server, diterapkan saat /api/me tiba — lihat skApplyMe di bawah).
+  var skIsLoggedIn = false;
+  var skMeLoaded = false;
+  var userBookmarkIds = new Set();
   try {
-    if (window.__SK_HOME__.isLoggedIn) {
-    localStorage.setItem('sinikajian_bookmarks', JSON.stringify(Array.from(userBookmarkIds)));
-    } else {
     const localSaved = JSON.parse(localStorage.getItem('sinikajian_bookmarks') || '[]');
     if (Array.isArray(localSaved)) {
       localSaved.forEach(id => userBookmarkIds.add(Number(id)));
     }
-    }
   } catch(e) {}
-  var CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+  var CSRF_TOKEN = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
 
   // Titik koordinat Ka'bah (Mekkah)
   var KAABA_COORDS = { lat: 21.4225, lon: 39.8262 };
@@ -1084,8 +1083,9 @@
   }
 
   function toggleModalFollowAction() {
+    if (!skMeLoaded) { skMePromise.then(function () { toggleModalFollowAction(); }); return; }
     // Tamu yang mengetuk Ikuti Majelis langsung diarahkan ke login.
-    const isLoggedInFollow = window.__SK_HOME__.isLoggedIn;
+    const isLoggedInFollow = skIsLoggedIn;
     if (!isLoggedInFollow) { window.location.href = window.__SK_HOME__.loginUrl; return; }
     if (!currentDetailEvent || !currentDetailEvent.masjid) return;
     const masjid = currentDetailEvent.masjid;
@@ -1195,6 +1195,13 @@
   }
 
   function openSubmitModal() {
+    // Token form diisi dari /api/me; bila belum tiba/gagal, ambil segar.
+    if (!CSRF_TOKEN) {
+      fetch('/api/csrf-token', { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { if (j && j.token) skApplyCsrf(j.token); })
+        .catch(function () {});
+    }
     document.getElementById('submitLat').value = userCoords.lat;
     document.getElementById('submitLon').value = userCoords.lon;
     document.getElementById('submitModal').classList.remove('hidden');
@@ -1417,10 +1424,11 @@
 
   // 8. Bookmark Interaktif (Offline-first & Cloud-synced)
   function toggleBookmarkAction(kajianId, btnEl) {
+    if (!skMeLoaded) { skMePromise.then(function () { toggleBookmarkAction(kajianId, btnEl); }); return; }
     // Aturan user 2026-10-20: simpan kajian HANYA untuk user login.
     // Tamu yang mengetuk Simpan langsung diarahkan ke halaman login —
     // tidak ada lagi simpan lokal khusus tamu.
-    const isLoggedIn = window.__SK_HOME__.isLoggedIn;
+    const isLoggedIn = skIsLoggedIn;
     if (!isLoggedIn) { window.location.href = window.__SK_HOME__.loginUrl; return; }
     const numericId = Number(kajianId);
     // Penjaga in-flight (audit 2026-10-21, FE-M3): abaikan ketukan ganda
@@ -1589,6 +1597,68 @@
       toast.classList.add('opacity-0', '-translate-y-2');
     }, 2200);
   }
+
+  // ===== PERSONALISASI CLIENT-SIDE (/api/me) =====
+  // HTML beranda identik untuk semua pengunjung (ter-cache CDN);
+  // sapaan, avatar, banner infaq, bookmark, status login, token CSRF,
+  // dan flash sesi diterapkan di sini dari respons no-store /api/me.
+  function skApplyCsrf(token) {
+    if (!token) return;
+    CSRF_TOKEN = token;
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) meta.setAttribute('content', token);
+    var input = document.getElementById('submitCsrfToken');
+    if (input) input.value = token;
+  }
+  function skFireBeacon(loggedIn, excluded) {
+    if (!window.__SK_HOME__.deferBeacon || excluded) return;
+    try {
+      var url = loggedIn ? '/traffic/hit-user' : '/api/traffic/hit';
+      var body = JSON.stringify({ path: location.pathname });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
+      } else {
+        fetch(url, { method: 'POST', body: body, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function skApplyMe(me) {
+    skIsLoggedIn = !!(me && me.loggedIn);
+    if (me && me.csrf) skApplyCsrf(me.csrf);
+    var nameEl = document.getElementById('headerUserName');
+    if (nameEl) nameEl.textContent = skIsLoggedIn && me.name ? me.name : 'Tamu';
+    var img = document.getElementById('headerUserAvatarImg');
+    var initial = document.getElementById('headerUserAvatarInitial');
+    if (skIsLoggedIn && me.avatar && img) {
+      img.src = me.avatar;
+      img.alt = me.name || 'Tamu';
+      img.classList.remove('hidden');
+      if (initial) initial.classList.add('hidden');
+    } else if (skIsLoggedIn && me.name && initial) {
+      initial.textContent = me.name.trim().charAt(0).toUpperCase();
+      if (img) img.classList.add('hidden');
+      initial.classList.remove('hidden');
+    }
+    var banner = document.getElementById('infaqBanner');
+    if (banner && skIsLoggedIn) banner.classList.remove('hidden');
+    if (skIsLoggedIn && Array.isArray(me.bookmarks)) {
+      // Server sumber kebenaran: ganti set lokal, cerminkan ke
+      // localStorage, sinkronkan tombol yang berubah, render ulang feed.
+      var serverIds = new Set(me.bookmarks.map(Number));
+      userBookmarkIds.forEach(function (id) { if (!serverIds.has(id)) syncAllBookmarkButtons(id, false); });
+      serverIds.forEach(function (id) { if (!userBookmarkIds.has(id)) syncAllBookmarkButtons(id, true); });
+      userBookmarkIds = serverIds;
+      try { localStorage.setItem('sinikajian_bookmarks', JSON.stringify(Array.from(userBookmarkIds))); } catch (e) {}
+      renderKajianFeed();
+    }
+    if (me && me.flash) showBookmarkToast(me.flash);
+    if (me && me.error) showBookmarkToast(me.error);
+    skFireBeacon(skIsLoggedIn, !!(me && me.trafficExcluded));
+  }
+  var skMePromise = fetch(window.__SK_HOME__.meUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (me) { skMeLoaded = true; skApplyMe(me); })
+    .catch(function () { skMeLoaded = true; skFireBeacon(false, false); });
 
   // Muat data kajian dari endpoint ter-cache CDN, lalu render feed.
   fetch(window.__SK_HOME__.dataUrl, { headers: { 'Accept': 'application/json' } })
