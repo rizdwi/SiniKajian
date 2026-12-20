@@ -479,22 +479,45 @@ class KajianController extends Controller
         $src = $base . '/storage/v1/render/image/public/flyers/' . $id . '.jpg'
             . '?width=' . $width . '&height=' . $height . '&quality=60&format=webp&resize=cover';
 
+        $res = null;
         try {
             $res = Http::timeout(10)->get($src);
+        } catch (\Throwable $e) {
+            $res = null;
+        }
+        if ($res !== null && !$res->successful()
+            && in_array($res->status(), [400, 404], true)) {
+            // Supabase mengembalikan 400 (bukan 404) bila objek tidak ada.
+            abort(404);
+        }
+        if ($res !== null && $res->successful() && $res->body() !== '' && $res->body() !== null) {
+            $response = response($res->body(), 200, ['Content-Type' => 'image/webp']);
+            $response->headers->set('Cache-Control', 'public, max-age=86400, immutable');
+            $response->headers->set('Vercel-CDN-Cache-Control', 's-maxage=31536000, stale-while-revalidate=86400');
+            return $response;
+        }
+
+        // Fallback (2026-12-20): transformasi gambar Supabase bisa gagal
+        // (502 dari upstream) padahal flyer aslinya ada dan sehat. Daripada
+        // mengembalikan 502 ke beranda, sajikan file flyer asli apa adanya.
+        // Cache CDN dibuat lebih pendek dari thumb normal supaya begitu
+        // transformasi pulih, versi webp kecil kembali terpakai.
+        $orig = $base . '/storage/v1/object/public/flyers/' . $id . '.jpg';
+        try {
+            $res = Http::timeout(10)->get($orig);
         } catch (\Throwable $e) {
             abort(502);
         }
         if (!$res->successful()) {
-            // Supabase mengembalikan 400 (bukan 404) bila objek tidak ada.
             abort(in_array($res->status(), [400, 404], true) ? 404 : 502);
         }
         $body = $res->body();
         if ($body === '' || $body === null) {
             abort(502);
         }
-        $response = response($body, 200, ['Content-Type' => 'image/webp']);
+        $response = response($body, 200, ['Content-Type' => 'image/jpeg']);
         $response->headers->set('Cache-Control', 'public, max-age=86400, immutable');
-        $response->headers->set('Vercel-CDN-Cache-Control', 's-maxage=31536000, stale-while-revalidate=86400');
+        $response->headers->set('Vercel-CDN-Cache-Control', 's-maxage=86400, stale-while-revalidate=86400');
         return $response;
     }
 
