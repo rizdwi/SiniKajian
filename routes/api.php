@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/kajian', [KajianController::class, 'apiList'])->name('api.kajian');
 Route::get('/kajians', [KajianController::class, 'apiList']);
 
+// Feed beranda versi slim (payload yang dulu inline di HTML) — stateless
+// + header cache CDN di KajianController::apiHomeKajians.
+Route::get('/home-kajians', [KajianController::class, 'apiHomeKajians'])->name('api.home-kajians');
+
 // Detail ringkas satu kajian (B+C 2026-10-26): hanya id + description,
 // dipakai modal detail beranda. whereNumber agar tidak menabrak /kajian.
 Route::get('/kajian/{id}', [KajianController::class, 'apiShow'])->whereNumber('id')->name('api.kajian.show');

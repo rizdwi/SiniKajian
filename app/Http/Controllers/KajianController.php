@@ -418,6 +418,44 @@ class KajianController extends Controller
     }
 
     /**
+     * Data feed beranda (payload slim yang sama persis dengan yang dulu
+     * inline sebagai $allKajiansJson di HTML). Dipindah ke endpoint
+     * stateless ter-cache CDN (20 Des 2026) supaya HTML beranda tidak
+     * lagi membawa ~39 KB JSON per kunjungan dari origin — beban Fast
+     * Origin Transfer penyebab pause Vercel. Respons kosong (indikasi
+     * kegagalan upstream) TIDAK ikut ter-cache, pola sama dengan apiList.
+     */
+    public function apiHomeKajians(): JsonResponse
+    {
+        $service = new SupabaseKajianService();
+
+        if ($service->isConfigured()) {
+            $collection = SupabaseKajianService::toCollection($service->getActiveKajians());
+        } else {
+            $cutoff = Carbon::now('Asia/Jakarta')->subHours(3);
+            $collection = Kajian::where('verified', true)
+                ->where(function ($q) use ($cutoff) {
+                    $q->where('event_datetime', '>=', $cutoff)
+                      ->orWhere('is_rutin', true);
+                })
+                ->orderBy('event_datetime', 'asc')
+                ->get();
+        }
+
+        $data = $this->slimKajianPayload($collection);
+        $response = response()->json(['status' => 'success', 'data' => $data]);
+
+        if (count($data) > 0) {
+            $response->headers->set('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400');
+            $response->headers->set('Vercel-CDN-Cache-Control', 'public, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400');
+        } else {
+            $response->headers->set('Cache-Control', 'no-store');
+        }
+
+        return $response;
+    }
+
+    /**
      * Detail ringkas satu kajian (B+C 2026-10-26): hanya id + description,
      * dipakai modal detail untuk mengisi deskripsi yang TIDAK lagi dibawa
      * JSON beranda. Sama seperti apiList: respons di-cache CDN (s-maxage),
